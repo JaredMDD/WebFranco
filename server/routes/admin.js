@@ -23,18 +23,18 @@ const ROLES_CUENTA = { DOCENTE: 'docente', ADMIN: 'administrador' };
 
 admin.get('/cuentas', async (req, res) => {
   const { rows } = await pool.query(
-    "SELECT id, nombre_usuario, rol, correo, activo, creado_en FROM usuario WHERE rol IN ('DOCENTE', 'ADMIN') ORDER BY rol DESC, nombre_usuario",
+    "SELECT id, nombre_usuario, rol, correo, activo, debe_cambiar_contrasena, creado_en FROM usuario WHERE rol IN ('DOCENTE', 'ADMIN') ORDER BY rol DESC, nombre_usuario",
   );
   res.json({ ok: true, data: rows.map((r) => ({ ...r, propia: r.id === req.usuario.id })) });
 });
 
-// Si se pudo enviar por correo, la contraseña no viaja a la pantalla; si no, se devuelve una vez como respaldo.
+// La temporal se muestra una vez en el panel y además se envía al correo, si lo hay. Un envío fallido no deshace nada.
 async function entregarContrasena(usuario, correo, contrasena, motivo) {
-  const enviado = Boolean(correo) && await enviarCorreo(correo, 'Tu contraseña · Plataforma de exámenes', correoContrasena(usuario, contrasena, motivo));
-  return enviado ? { enviado, correo } : { enviado, contrasena };
+  const correoEnviado = Boolean(correo) && await enviarCorreo(correo, 'Tu contraseña temporal · Plataforma de exámenes', correoContrasena(usuario, contrasena, motivo));
+  return { contrasena_temporal: contrasena, correo, correo_enviado: correoEnviado };
 }
 
-// Crea docentes y otros administradores (RF-03, RF-04). La contraseña inicial se manda a su correo.
+// Crea docentes y otros administradores (RF-03, RF-04) con contraseña temporal: al entrar deben cambiarla.
 admin.post('/cuentas', async (req, res) => {
   const usuario = String(req.body?.usuario ?? '').trim().toLowerCase();
   const correo = normalizarCorreo(req.body?.correo);
@@ -48,7 +48,7 @@ admin.post('/cuentas', async (req, res) => {
   let id;
   try {
     ({ rows: [{ id }] } = await pool.query(
-      'INSERT INTO usuario (nombre_usuario, contrasena_hash, rol, correo) VALUES ($1, $2, $3, $4) RETURNING id',
+      'INSERT INTO usuario (nombre_usuario, contrasena_hash, rol, correo, debe_cambiar_contrasena) VALUES ($1, $2, $3, $4, true) RETURNING id',
       [usuario, await hashContrasena(contrasena), rol, correo],
     ));
   } catch (err) {
@@ -89,16 +89,18 @@ admin.patch('/cuentas/:id', async (req, res) => {
   res.json({ ok: true, data: { id, activo, correo } });
 });
 
-// Restablece la contraseña de un docente o alumno (RF-05); al docente con correo se le envía.
-// Las de administradores no se tocan desde aquí: cada uno usa "Olvidé mi contraseña".
+// Restablece la contraseña de cualquier otra cuenta con una temporal (RF-05). Docentes y administradores deben
+// cambiarla al entrar; los alumnos no (no tienen correo ni pantalla de cambio en su flujo).
 admin.post('/restablecer', async (req, res) => {
   const usuario = String(req.body?.usuario ?? '').trim().toLowerCase();
+  if (usuario === req.usuario.nombre_usuario) return res.status(400).json({ ok: false, error: 'Tu propia contraseña se cambia en "Mi cuenta".' });
   const contrasena = contrasenaAleatoria();
   const { rows } = await pool.query(
-    "UPDATE usuario SET contrasena_hash = $1, recuperacion_hash = NULL WHERE nombre_usuario = $2 AND rol IN ('DOCENTE', 'ALUMNO') RETURNING id, rol, correo",
+    `UPDATE usuario SET contrasena_hash = $1, recuperacion_hash = NULL, debe_cambiar_contrasena = (rol <> 'ALUMNO')
+      WHERE nombre_usuario = $2 RETURNING id, rol, correo`,
     [await hashContrasena(contrasena), usuario],
   );
-  if (!rows.length) return res.status(404).json({ ok: false, error: 'No existe un docente o alumno con ese usuario.' });
+  if (!rows.length) return res.status(404).json({ ok: false, error: 'No existe una cuenta con ese usuario.' });
   const [{ id, rol, correo }] = rows;
   await cerrarSesionesDeUsuario(id);
   await registrarAuditoria(req.usuario.id, 'RESTABLECER_CONTRASENA', 'usuario', id, usuario);

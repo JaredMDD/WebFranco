@@ -14,7 +14,7 @@ if (rowCount === 0) {
   const usuario = process.env.ADMIN_USUARIO || 'admin';
   const contrasena = contrasenaAleatoria();
   await pool.query(
-    "INSERT INTO usuario (nombre_usuario, contrasena_hash, rol) VALUES ($1, $2, 'ADMIN')",
+    "INSERT INTO usuario (nombre_usuario, contrasena_hash, rol, debe_cambiar_contrasena) VALUES ($1, $2, 'ADMIN', true)",
     [usuario, await hashContrasena(contrasena)],
   );
   console.log(`Administrador creado. Usuario: ${usuario}  Contraseña: ${contrasena}`);
@@ -23,7 +23,7 @@ if (rowCount === 0) {
   const { rows } = await pool.query("SELECT id, nombre_usuario FROM usuario WHERE rol = 'ADMIN'");
   for (const a of rows) {
     const contrasena = contrasenaAleatoria();
-    await pool.query('UPDATE usuario SET contrasena_hash = $1 WHERE id = $2', [await hashContrasena(contrasena), a.id]);
+    await pool.query('UPDATE usuario SET contrasena_hash = $1, debe_cambiar_contrasena = true WHERE id = $2', [await hashContrasena(contrasena), a.id]);
     await pool.query('UPDATE sesion SET activa = false WHERE usuario_id = $1', [a.id]);
     console.log(`Nueva contraseña. Usuario: ${a.nombre_usuario}  Contraseña: ${contrasena}`);
   }

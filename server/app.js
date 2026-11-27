@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { fileURLToPath } from 'node:url';
 import { pool } from './db/pool.js';
-import { cargarSesion, requierePagina, PANEL_POR_ROL } from './middleware/auth.js';
+import { cargarSesion, requierePagina, requiereSesionPagina, panelDe, PAGINA_CAMBIO } from './middleware/auth.js';
 import { auth } from './routes/auth.js';
 import { admin } from './routes/admin.js';
 import { docente } from './routes/docente.js';
@@ -49,8 +49,9 @@ app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Ruta no 
 app.use('/alumno', cargarSesion, requierePagina('ALUMNO'));
 app.use('/docente', cargarSesion, requierePagina('DOCENTE'));
 app.use('/admin', cargarSesion, requierePagina('ADMIN'));
+app.get(PAGINA_CAMBIO, cargarSesion, requiereSesionPagina);
 // Con sesión iniciada, la página de acceso lleva directo al panel del rol
-app.get(['/', '/index.html'], cargarSesion, (req, res, next) => (req.usuario ? res.redirect(PANEL_POR_ROL[req.usuario.rol]) : next()));
+app.get(['/', '/index.html'], cargarSesion, (req, res, next) => (req.usuario ? res.redirect(panelDe(req.usuario)) : next()));
 
 app.use(express.static(publicDir));
 

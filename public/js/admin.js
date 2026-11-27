@@ -4,14 +4,17 @@ const modalCredencial = new bootstrap.Modal($('modal-credencial'));
 const TIPOS = { CAMBIO_PESTANA: 'Cambio de pestaña', INACTIVIDAD: 'Inactividad', SESION_DUPLICADA: 'Sesión duplicada', CONEXION_PERDIDA: 'Conexión perdida' };
 const DECISIONES = { PENDIENTE: 'Pendiente', CONFIRMADO: 'Confirmado', DESCARTADO: 'Descartado' };
 
-// r: respuesta del servidor. Si la contraseña se envió por correo no llega aquí y solo se avisa.
+// r: respuesta del servidor. La temporal se muestra siempre; además se dice si salió por correo.
 function mostrarCredencial(r, texto) {
-  $('credencial-texto').textContent = r.enviado
-    ? `${texto} La contraseña se envió a ${r.correo}.`
-    : `${texto} No se pudo enviar por correo: entrégale estos datos a ${r.usuario}.`;
-  $('credencial-datos').hidden = r.enviado;
+  $('credencial-texto').textContent = texto;
+  $('credencial-correo').textContent = r.correo_enviado
+    ? `También se envió a ${r.correo}.`
+    : r.correo
+      ? 'No se pudo enviar el correo: entrega esta contraseña por otro medio.'
+      : `Entrégale esta contraseña a ${r.usuario}.`;
   $('credencial-usuario').textContent = r.usuario;
-  $('credencial-contrasena').textContent = r.contrasena || '';
+  $('credencial-contrasena').textContent = r.contrasena_temporal;
+  $('credencial-cambio').hidden = r.rol === 'ALUMNO';
   modalCredencial.show();
 }
 
@@ -54,14 +57,16 @@ async function cargarDocentes() {
   cuerpo.replaceChildren(...cuentas.map((c) => {
     const acciones = [boton('Editar correo', () => cambiarCorreo(c))];
     // La contraseña de un administrador solo la cambia él mismo (Mi cuenta u "Olvidé mi contraseña").
-    if (c.rol === 'DOCENTE') acciones.push(boton('Nueva contraseña', () => restablecerContrasena(c.nombre_usuario)));
+    // La contraseña propia se cambia en Mi cuenta.
+    if (!c.propia) acciones.push(boton('Nueva contraseña', () => restablecerContrasena(c.nombre_usuario)));
     if (!c.propia) acciones.push(boton(c.activo ? 'Desactivar' : 'Activar', (b) => cambiarActivo(c, b)));
     return el('tr', {},
       el('td', { texto: c.propia ? `${c.nombre_usuario} (tú)` : c.nombre_usuario, atributos: { 'data-label': 'Usuario' } }),
       el('td', { texto: TIPO_CUENTA[c.rol], atributos: { 'data-label': 'Tipo' } }),
       el('td', { texto: c.correo || 'Sin correo', clase: c.correo ? 'text-break' : 'text-suave', atributos: { 'data-label': 'Correo' } }),
       el('td', { atributos: { 'data-label': 'Estado' } },
-        el('span', { texto: c.activo ? 'Activo' : 'Inactivo', clase: `badge rounded-pill estado ${c.activo ? 'estado-exito' : 'estado-neutro'}` })),
+        el('span', { texto: c.activo ? 'Activo' : 'Inactivo', clase: `badge rounded-pill estado ${c.activo ? 'estado-exito' : 'estado-neutro'}` }),
+        ...(c.debe_cambiar_contrasena ? [' ', el('span', { texto: 'Cambio pendiente', clase: 'badge rounded-pill estado estado-aviso' })] : [])),
       el('td', { atributos: { 'data-label': 'Acciones' } }, el('div', { clase: 'd-flex flex-wrap justify-content-end justify-content-md-start gap-1' }, ...acciones)),
     );
   }));
@@ -94,6 +99,7 @@ async function restablecerContrasena(usuario) {
   if (!confirm(`¿Restablecer la contraseña de ${usuario}? La actual dejará de funcionar.`)) return;
   try {
     mostrarCredencial(await api('POST', '/api/admin/restablecer', { usuario }), 'Contraseña restablecida.');
+    await cargarDocentes();
   } catch (err) {
     mostrar($('error-docentes'), err.message);
   }
@@ -142,6 +148,7 @@ $('form-restablecer').addEventListener('submit', (e) => {
       const r = await api('POST', '/api/admin/restablecer', { usuario: form.usuario.value });
       form.reset();
       mostrarCredencial(r, 'Contraseña restablecida.');
+      await cargarDocentes();
     } catch (err) {
       mostrar($('error-restablecer'), err.message);
     }

@@ -41,6 +41,7 @@ erDiagram
 | correo | varchar(254) | Solo docentes y administradores; único sin distinguir mayúsculas. Recibe la contraseña inicial y el enlace de recuperación |
 | recuperacion_hash | varchar(64) | Hash SHA-256 del enlace de "Olvidé mi contraseña"; se borra al usarlo |
 | recuperacion_expira | timestamp | Vence a los 60 min |
+| debe_cambiar_contrasena | boolean | `true` tras el alta o un restablecimiento de docente o administrador; mientras lo sea solo puede cambiar su contraseña |
 
 ### materia
 | Campo | Tipo | Notas |

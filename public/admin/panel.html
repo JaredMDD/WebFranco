@@ -40,7 +40,7 @@
                 <input class="form-control mb-3" id="doc-usuario" name="usuario" type="text" minlength="3" maxlength="50" autocomplete="off" required>
                 <label class="form-label" for="doc-correo">Correo</label>
                 <input class="form-control mb-2" id="doc-correo" name="correo" type="email" maxlength="254" autocomplete="off" required>
-                <p class="small text-suave">Se genera una contraseña inicial y se envía a este correo.</p>
+                <p class="small text-suave">Se genera una contraseña temporal: se muestra aquí, se envía a este correo y se pedirá cambiarla al entrar.</p>
                 <button class="btn btn-primary" type="submit">Crear cuenta</button>
               </form>
             </div>
@@ -54,9 +54,9 @@
               <h2 class="titulo-seccion" id="t-restablecer">Restablecer contraseña</h2>
               <form id="form-restablecer">
                 <div class="alert alert-danger d-none" role="alert" id="error-restablecer"></div>
-                <label class="form-label" for="res-usuario">Usuario del docente o alumno</label>
+                <label class="form-label" for="res-usuario">Usuario de la cuenta</label>
                 <input class="form-control mb-2" id="res-usuario" name="usuario" type="text" maxlength="50" autocomplete="off" required>
-                <p class="small text-suave">La contraseña anterior deja de funcionar y se cierran sus sesiones. Al docente con correo se le envía la nueva; la de un alumno se muestra aquí.</p>
+                <p class="small text-suave">Se genera una contraseña temporal, se muestra aquí y se envía a su correo si lo tiene. La anterior deja de funcionar y se cierran sus sesiones. Docentes y administradores deberán cambiarla al entrar.</p>
                 <button class="btn btn-outline-primary" type="submit">Restablecer</button>
               </form>
             </div>
@@ -99,13 +99,12 @@
         <div class="modal-body p-4">
           <h2 class="titulo-seccion" id="t-credencial">Contraseña generada</h2>
           <p id="credencial-texto"></p>
-          <div id="credencial-datos">
-            <dl class="row mb-3">
-              <dt class="col-4">Usuario</dt><dd class="col-8"><code class="fs-6" id="credencial-usuario"></code></dd>
-              <dt class="col-4">Contraseña</dt><dd class="col-8"><code class="fs-6" id="credencial-contrasena"></code></dd>
-            </dl>
-            <p class="small text-suave">Cópiala ahora: no se volverá a mostrar.</p>
-          </div>
+          <dl class="row mb-3">
+            <dt class="col-4">Usuario</dt><dd class="col-8"><code class="fs-6" id="credencial-usuario"></code></dd>
+            <dt class="col-4">Contraseña temporal</dt><dd class="col-8"><code class="fs-6" id="credencial-contrasena"></code></dd>
+          </dl>
+          <p id="credencial-correo"></p>
+          <p class="small text-suave"><span id="credencial-cambio">Al entrar se le pedirá cambiarla por una propia. </span>Cópiala ahora y entrégala por un medio seguro: no se volverá a mostrar.</p>
           <div class="d-flex justify-content-end"><button class="btn btn-primary" type="button" data-bs-dismiss="modal">Listo</button></div>
         </div>
       </div>

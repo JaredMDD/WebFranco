@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { pool } from '../db/pool.js';
 import { detectarSesionDuplicada, evidencia } from '../services/incidentes.js';
-import { crearSesion, cerrarSesion, cerrarSesionesDeUsuario, requiereRol, PANEL_POR_ROL } from '../middleware/auth.js';
+import { crearSesion, cerrarSesion, cerrarSesionesDeUsuario, requiereRol, panelDe, PANEL_POR_ROL } from '../middleware/auth.js';
 import { hashContrasena, verificarContrasena, motivoContrasenaDebil, USUARIO_VALIDO } from '../services/contrasenas.js';
 import { registrarAuditoria } from '../services/auditoria.js';
 import { CORREO_VALIDO, normalizarCorreo, enviarCorreo, enlaceRecuperacion } from '../services/correo.js';
@@ -57,7 +57,7 @@ auth.post('/registro', limiteRegistro, async (req, res) => {
 auth.post('/entrar', limiteEntrar, async (req, res) => {
   const usuario = normalizarUsuario(req.body?.usuario);
   const contrasena = texto(req.body?.contrasena);
-  const { rows } = await pool.query('SELECT id, nombre_usuario, contrasena_hash, rol, activo FROM usuario WHERE nombre_usuario = $1', [usuario]);
+  const { rows } = await pool.query('SELECT id, nombre_usuario, contrasena_hash, rol, activo, debe_cambiar_contrasena FROM usuario WHERE nombre_usuario = $1', [usuario]);
   const u = rows[0];
   const correcta = await verificarContrasena(contrasena, u?.contrasena_hash ?? hashRelleno);
   if (!u || !correcta) return res.status(401).json({ ok: false, error: 'Usuario o contraseña incorrectos.' });
@@ -65,7 +65,7 @@ auth.post('/entrar', limiteEntrar, async (req, res) => {
 
   if (u.rol === 'ALUMNO') await detectarSesionDuplicada(u.id, evidencia(req.ip, req.get('user-agent')));
   await crearSesion(res, u);
-  res.json({ ok: true, data: { usuario: u.nombre_usuario, rol: u.rol, panel: PANEL_POR_ROL[u.rol] } });
+  res.json({ ok: true, data: { usuario: u.nombre_usuario, rol: u.rol, debe_cambiar_contrasena: u.debe_cambiar_contrasena, panel: panelDe(u) } });
 });
 
 auth.post('/salir', async (req, res) => {
@@ -76,7 +76,8 @@ auth.post('/salir', async (req, res) => {
 auth.get('/yo', async (req, res) => {
   if (!req.usuario) return res.status(401).json({ ok: false, error: 'Sin sesión.' });
   const { rows: [u] } = await pool.query('SELECT correo FROM usuario WHERE id = $1', [req.usuario.id]);
-  res.json({ ok: true, data: { usuario: req.usuario.nombre_usuario, rol: req.usuario.rol, correo: u?.correo ?? null } });
+  const { nombre_usuario: usuario, rol, debe_cambiar_contrasena } = req.usuario;
+  res.json({ ok: true, data: { usuario, rol, debe_cambiar_contrasena, correo: u?.correo ?? null, panel: PANEL_POR_ROL[rol] } });
 });
 
 // ---- Mi cuenta (docentes y administradores) ----
@@ -94,13 +95,18 @@ auth.post('/contrasena', miCuenta, async (req, res) => {
   if (debil) return res.status(400).json({ ok: false, error: debil });
   if (nueva !== confirmar) return res.status(400).json({ ok: false, error: 'Las contraseñas no coinciden.' });
   if (!await contrasenaActualCorrecta(req)) return res.status(400).json(ACTUAL_INCORRECTA);
+  if (nueva === req.body.actual) return res.status(400).json({ ok: false, error: 'La contraseña nueva debe ser distinta de la actual.' });
 
-  await pool.query('UPDATE usuario SET contrasena_hash = $1, recuperacion_hash = NULL WHERE id = $2', [await hashContrasena(nueva), req.usuario.id]);
+  await pool.query(
+    'UPDATE usuario SET contrasena_hash = $1, recuperacion_hash = NULL, debe_cambiar_contrasena = false WHERE id = $2',
+    [await hashContrasena(nueva), req.usuario.id],
+  );
   // Cierra las demás sesiones (otro equipo con la contraseña vieja) y deja abierta una nueva en este.
   await cerrarSesionesDeUsuario(req.usuario.id);
   await crearSesion(res, req.usuario);
-  await registrarAuditoria(req.usuario.id, 'CAMBIAR_CONTRASENA', 'usuario', req.usuario.id, req.usuario.nombre_usuario);
-  res.json({ ok: true, data: null });
+  const accion = req.usuario.debe_cambiar_contrasena ? 'CAMBIAR_CONTRASENA_TEMPORAL' : 'CAMBIAR_CONTRASENA';
+  await registrarAuditoria(req.usuario.id, accion, 'usuario', req.usuario.id, req.usuario.nombre_usuario);
+  res.json({ ok: true, data: { panel: PANEL_POR_ROL[req.usuario.rol] } });
 });
 
 auth.post('/correo', miCuenta, async (req, res) => {
@@ -163,7 +169,7 @@ auth.post('/recuperar', limiteRecuperar, async (req, res) => {
   if (debil) return res.status(400).json({ ok: false, error: debil });
   if (contrasena !== confirmar) return res.status(400).json({ ok: false, error: 'Las contraseñas no coinciden.' });
   const { rows: [u] } = await pool.query(
-    `UPDATE usuario SET contrasena_hash = $1, recuperacion_hash = NULL
+    `UPDATE usuario SET contrasena_hash = $1, recuperacion_hash = NULL, debe_cambiar_contrasena = false
       WHERE recuperacion_hash = $2 AND recuperacion_expira > now() AND activo
       RETURNING id, nombre_usuario`,
     [await hashContrasena(contrasena), hashToken(texto(req.body?.token))],

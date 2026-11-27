@@ -9,12 +9,13 @@ const buzon = [];
 envio.transporte = { sendMail: async (m) => { buzon.push(m); } };
 process.env.URL_PUBLICA = 'https://examenes.ejemplo';
 const correoDe = (u) => `${u}@ejemplo.mx`;
-const contrasenaDelCorreo = () => buzon.at(-1).text.match(/Contraseña: (\S+)/)[1];
+const contrasenaDelCorreo = () => buzon.at(-1).text.match(/Contraseña temporal: (\S+)/)[1];
 
 const ALUMNO = nombre('al');
 const ADMIN = nombre('ad');
 const DOCENTE = nombre('do');
 const ADMIN2 = nombre('ad2');
+let temporalDocente;
 let pedir, entrar, cerrar;
 
 before(async () => {
@@ -71,15 +72,16 @@ test('el administrador gestiona cuentas y contraseñas, con correo y auditoría 
   assert.equal((await pedir('POST', '/api/admin/cuentas', { cookie: adm, datos: { usuario: DOCENTE } })).estado, 400, 'el correo es obligatorio');
   const creado = await pedir('POST', '/api/admin/cuentas', { cookie: adm, datos });
   assert.equal(creado.estado, 201);
-  const { id, enviado } = creado.cuerpo.data;
+  const { id, correo_enviado: enviado, contrasena_temporal: contrasena } = creado.cuerpo.data;
   assert.equal(enviado, true);
-  assert.equal(creado.cuerpo.data.contrasena, undefined, 'si se envió por correo no se muestra en pantalla');
   assert.equal(buzon.at(-1).to, correoDe(DOCENTE));
-  const contrasena = contrasenaDelCorreo();
+  assert.equal(contrasenaDelCorreo(), contrasena, 'la temporal se muestra en el panel y también va en el correo');
+  temporalDocente = contrasena;
   assert.equal((await pedir('POST', '/api/admin/cuentas', { cookie: adm, datos })).estado, 409);
 
   const doc = await entrar(DOCENTE, contrasena);
-  assert.equal(doc.cuerpo.data.panel, '/docente/panel.html');
+  assert.equal(doc.cuerpo.data.debe_cambiar_contrasena, true);
+  assert.equal(doc.cuerpo.data.panel, '/cambiar-contrasena.html');
   assert.equal((await pedir('POST', '/api/admin/cuentas', { cookie: doc.cookie, datos: { usuario: 'otro_doc', correo: 'o@e.mx' } })).estado, 403, 'un docente no crea cuentas');
 
   assert.equal((await pedir('PATCH', `/api/admin/cuentas/${id}`, { cookie: adm, datos: { activo: false } })).estado, 200);
@@ -89,10 +91,12 @@ test('el administrador gestiona cuentas y contraseñas, con correo y auditoría 
 
   const res = await pedir('POST', '/api/admin/restablecer', { cookie: adm, datos: { usuario: ALUMNO } });
   assert.equal(res.estado, 200);
-  assert.equal(res.cuerpo.data.enviado, false, 'el alumno no tiene correo: la contraseña se muestra en pantalla');
+  assert.equal(res.cuerpo.data.correo_enviado, false, 'el alumno no tiene correo: solo en pantalla');
   assert.equal((await entrar(ALUMNO, CLAVE)).estado, 401, 'la contraseña anterior ya no sirve');
-  assert.equal((await entrar(ALUMNO, res.cuerpo.data.contrasena)).estado, 200);
-  assert.equal((await pedir('POST', '/api/admin/restablecer', { cookie: adm, datos: { usuario: ADMIN } })).estado, 404, 'no restablece administradores');
+  const alumno = await entrar(ALUMNO, res.cuerpo.data.contrasena_temporal);
+  assert.equal(alumno.estado, 200);
+  assert.equal(alumno.cuerpo.data.debe_cambiar_contrasena, false, 'al alumno no se le obliga a cambiarla');
+  assert.equal((await pedir('POST', '/api/admin/restablecer', { cookie: adm, datos: { usuario: ADMIN } })).estado, 400, 'la propia se cambia en Mi cuenta');
 
   const { rows } = await pool.query(
     'SELECT accion FROM bitacora_auditoria WHERE usuario_id = (SELECT id FROM usuario WHERE nombre_usuario = $1) ORDER BY id', [ADMIN]);
@@ -103,7 +107,8 @@ test('el administrador crea otros administradores y no se desactiva a sí mismo'
   const { cookie: adm } = await entrar(ADMIN, CLAVE);
   const creado = await pedir('POST', '/api/admin/cuentas', { cookie: adm, datos: { usuario: ADMIN2, correo: correoDe(ADMIN2), rol: 'ADMIN' } });
   assert.equal(creado.estado, 201);
-  assert.equal((await entrar(ADMIN2, contrasenaDelCorreo())).cuerpo.data.panel, '/admin/panel.html');
+  assert.equal(contrasenaDelCorreo(), creado.cuerpo.data.contrasena_temporal);
+  assert.equal((await entrar(ADMIN2, contrasenaDelCorreo())).cuerpo.data.panel, '/cambiar-contrasena.html');
   assert.equal((await pedir('POST', '/api/admin/cuentas', { cookie: adm, datos: { usuario: nombre('x'), correo: 'x@e.mx', rol: 'ALUMNO' } })).estado, 400);
 
   const cuentas = (await pedir('GET', '/api/admin/cuentas', { cookie: adm })).cuerpo.data;
@@ -113,6 +118,43 @@ test('el administrador crea otros administradores y no se desactiva a sí mismo'
   const nuevoCorreo = correoDe(`${ADMIN2}.nuevo`);
   assert.equal((await pedir('PATCH', `/api/admin/cuentas/${creado.cuerpo.data.id}`, { cookie: adm, datos: { correo: nuevoCorreo } })).estado, 200);
   assert.equal((await pedir('PATCH', `/api/admin/cuentas/${propia.id}`, { cookie: adm, datos: { correo: nuevoCorreo } })).estado, 409, 'correo repetido');
+});
+
+test('con contraseña temporal solo se puede cambiarla; el restablecimiento vuelve a exigirlo (Fase 12)', async () => {
+  const doc = await entrar(DOCENTE, temporalDocente);
+  const cambio = '/cambiar-contrasena.html';
+  const bloqueo = await pedir('GET', '/api/docente/materias', { cookie: doc.cookie });
+  assert.equal(bloqueo.estado, 403);
+  assert.equal(bloqueo.cuerpo.codigo, 'CAMBIO_OBLIGATORIO');
+  assert.equal((await pedir('GET', '/docente/panel.html', { cookie: doc.cookie })).ubicacion, cambio, 'escribir la URL del panel no lo salta');
+  assert.equal((await pedir('GET', '/', { cookie: doc.cookie })).ubicacion, cambio);
+  assert.equal((await pedir('GET', cambio, { cookie: doc.cookie })).estado, 200, 'sin bucle de redirección');
+  assert.equal((await pedir('GET', cambio)).ubicacion, '/', 'sin sesión, al acceso');
+  assert.equal((await pedir('GET', '/api/auth/yo', { cookie: doc.cookie })).cuerpo.data.debe_cambiar_contrasena, true);
+
+  const temporal = temporalDocente;
+  const repetida = await pedir('POST', '/api/auth/contrasena', { cookie: doc.cookie, datos: { actual: temporal, nueva: temporal, confirmar: temporal } });
+  assert.equal(repetida.estado, 400, 'la nueva no puede ser la temporal');
+  const propia = `${temporal}1`;
+  const ok = await pedir('POST', '/api/auth/contrasena', { cookie: doc.cookie, datos: { actual: temporal, nueva: propia, confirmar: propia } });
+  assert.equal(ok.estado, 200);
+  assert.equal(ok.cuerpo.data.panel, '/docente/panel.html');
+  const { cookie } = ok;
+  assert.equal((await pedir('GET', '/api/docente/materias', { cookie })).estado, 200, 'ya puede usar su panel');
+  assert.equal((await pedir('GET', '/docente/panel.html', { cookie })).estado, 200);
+  assert.equal((await entrar(DOCENTE, propia)).cuerpo.data.debe_cambiar_contrasena, false);
+
+  const { cookie: adm } = await entrar(ADMIN, CLAVE);
+  const res = await pedir('POST', '/api/admin/restablecer', { cookie: adm, datos: { usuario: DOCENTE } });
+  assert.equal(res.cuerpo.data.correo_enviado, true);
+  assert.equal(contrasenaDelCorreo(), res.cuerpo.data.contrasena_temporal);
+  assert.equal((await pedir('GET', '/api/auth/yo', { cookie })).estado, 401, 'cierra las sesiones del docente');
+  assert.equal((await entrar(DOCENTE, res.cuerpo.data.contrasena_temporal)).cuerpo.data.debe_cambiar_contrasena, true);
+  const cuentas = (await pedir('GET', '/api/admin/cuentas', { cookie: adm })).cuerpo.data;
+  assert.equal(cuentas.find((c) => c.nombre_usuario === DOCENTE).debe_cambiar_contrasena, true, 'el panel lo marca como pendiente');
+
+  assert.equal((await pedir('POST', '/api/admin/restablecer', { cookie: adm, datos: { usuario: ADMIN2 } })).estado, 200, 'restablece a otro administrador');
+  assert.equal((await entrar(ADMIN2, contrasenaDelCorreo())).cuerpo.data.debe_cambiar_contrasena, true);
 });
 
 test('docentes y administradores cambian su contraseña y su correo en Mi cuenta', async () => {
@@ -147,7 +189,9 @@ test('olvidé mi contraseña: enlace de un solo uso por correo, sin revelar cuen
   assert.equal((await pedir('POST', '/api/auth/recuperar', { datos: { token: 'falso', contrasena: nueva, confirmar: nueva } })).estado, 400);
   assert.equal((await pedir('POST', '/api/auth/recuperar', { datos: { token, contrasena: nueva, confirmar: nueva } })).estado, 200);
   assert.equal((await pedir('POST', '/api/auth/recuperar', { datos: { token, contrasena: nueva, confirmar: nueva } })).estado, 400, 'un solo uso');
-  assert.equal((await entrar(DOCENTE, nueva)).estado, 200);
+  const tras = await entrar(DOCENTE, nueva);
+  assert.equal(tras.estado, 200);
+  assert.equal(tras.cuerpo.data.debe_cambiar_contrasena, false, 'recuperar con el enlace también quita el cambio pendiente');
 });
 
 test('demasiados intentos fallidos se bloquean (RNF-04)', async () => {

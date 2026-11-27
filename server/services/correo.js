@@ -38,9 +38,9 @@ export function correoContrasena(usuario, contrasena, motivo) {
     `${motivo} en la Plataforma de exámenes del Tecnológico de Cuautla.`,
     '',
     `Usuario: ${usuario}`,
-    `Contraseña: ${contrasena}`,
+    `Contraseña temporal: ${contrasena}`,
     '',
-    URL_PUBLICA() ? `Entra en ${URL_PUBLICA()} y cámbiala en "Mi cuenta".` : 'Al entrar, cámbiala en "Mi cuenta".',
+    `${URL_PUBLICA() ? `Entra en ${URL_PUBLICA()}. ` : ''}Al iniciar sesión se te pedirá cambiarla por una propia; la temporal deja de funcionar en ese momento.`,
   ].join('\n');
 }
 

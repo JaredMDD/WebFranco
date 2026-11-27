@@ -15,6 +15,8 @@ ALTER TABLE usuario ADD COLUMN IF NOT EXISTS correo varchar(254);
 ALTER TABLE usuario ADD COLUMN IF NOT EXISTS recuperacion_hash varchar(64);
 ALTER TABLE usuario ADD COLUMN IF NOT EXISTS recuperacion_expira timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS usuario_correo ON usuario (lower(correo));
+-- Contraseña temporal puesta por el administrador: hasta cambiarla solo puede usar /api/auth y la pantalla de cambio.
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS debe_cambiar_contrasena boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS sesion (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

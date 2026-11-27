@@ -83,9 +83,12 @@ Plataforma web que permite a los alumnos presentar exámenes **fuera de la insti
 | RF-01 | El sistema permite **registro abierto** para alumnos. | I |
 | RF-02 | El sistema ofrece inicio y cierre de sesión por rol (administrador, docente, alumno). | I |
 | RF-03 | Los docentes no pueden crear cuentas de otros docentes. | I |
-| RF-04 | El administrador crea y desactiva cuentas de docentes. | I |
-| RF-05 | El administrador restablece contraseñas. | M |
+| RF-04 | El administrador crea y desactiva cuentas de docentes y de otros administradores; el correo es obligatorio. | I |
+| RF-05 | El administrador restablece contraseñas con una contraseña temporal que se muestra en su panel y se envía al correo de la cuenta. | M |
 | RF-06 | El administrador consulta el estado general del sistema y los incidentes. | M |
+| RF-46 | Docentes y administradores que entran con una contraseña temporal (alta o restablecimiento) deben cambiarla por una propia antes de usar el sistema. *(Cliente, 20 nov)* | I |
+| RF-47 | Docentes y administradores cambian su contraseña y su correo en "Mi cuenta". *(Cliente, 20 nov)* | M |
+| RF-48 | Docentes y administradores recuperan su contraseña con "¿Olvidaste tu contraseña?" mediante un enlace enviado a su correo. *(Cliente, 20 nov)* | M |
 
 ### 5.2 Materias y grupos
 
@@ -194,7 +197,7 @@ Plataforma web que permite a los alumnos presentar exámenes **fuera de la insti
 | RNF-15 | Compatibilidad | Navegadores modernos en **computadora y celular**; diseño responsive. | I |
 | RNF-16 | Usabilidad | Interfaz rápida e intuitiva, con textos claros y mensajes de error entendibles. | I |
 | RNF-17 | Mantenibilidad | Código documentado y estructurado; despliegue repetible en el servidor. | M |
-| RNF-18 | Privacidad | No se almacenan datos personales más allá de lo mínimo necesario para operar (usuario, contraseña con hash e IP como evidencia). | M |
+| RNF-18 | Privacidad | No se almacenan datos personales más allá de lo mínimo necesario para operar (usuario, contraseña con hash e IP como evidencia; correo solo de docentes y administradores). | M |
 | RNF-19 | Identidad visual | La interfaz se basa en la identidad gráfica del **Tecnológico Nacional de México (TecNM)**: logotipo oficial, colores y tipografía institucionales según su manual de identidad vigente. | I |
 | RNF-20 | Identidad visual | Encabezado con el logotipo y el nombre de la institución (**Tecnológico de Cuautla**, TecNM), y pie de página institucional, en todas las pantallas. Mientras no se tengan los logotipos oficiales, se usan marcadores de posición con el nombre en texto, fáciles de reemplazar por los archivos oficiales. | M |
 | RNF-21 | Identidad visual | Los logotipos se usan sin deformarse y respetando su área de protección y tamaño mínimo, y se verifica que sean las versiones vigentes. | M |

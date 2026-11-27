@@ -74,7 +74,7 @@ CREATE DATABASE webfranco OWNER webfranco;
    npm run db:migrar
    ```
    **Guarda la contraseña del administrador que se imprime**: no se vuelve a mostrar. Si se pierde: `npm run db:migrar -- --nueva-contrasena-admin`.
-5. Entra como administrador, abre **Mi cuenta**, cámbiale la contraseña y registra tu correo: sin correo no podrás usar "¿Olvidaste tu contraseña?".
+5. Entra como administrador: el sistema te pide cambiar la contraseña impresa por una propia. Después abre **Mi cuenta** y registra tu correo: sin correo no podrás usar "¿Olvidaste tu contraseña?".
 
 ## 5. Publicar con Tailscale Funnel
 
@@ -153,7 +153,7 @@ Las imágenes: descomprime `imagenes-<fecha>.zip` dentro de `server\uploads`.
 ## 9. Comprobación final
 
 - [ ] `https://<equipo>.<red>.ts.net/api/salud` responde `"db":true` desde **otro** dispositivo (celular con datos móviles, no el Wi-Fi de la casa).
-- [ ] El administrador entra y crea un docente con un correo real: **la contraseña inicial llega a ese correo** (revisa también spam). El docente crea una materia, un grupo y un examen corto.
+- [ ] El administrador entra y crea un docente con un correo real: **la contraseña temporal aparece en pantalla y llega a ese correo** (revisa también spam); al entrar con ella, el docente debe cambiarla. El docente crea una materia, un grupo y un examen corto.
 - [ ] En el acceso, "¿Olvidaste tu contraseña?" con el usuario del docente manda un enlace que abre la dirección `https://...ts.net` y permite elegir una contraseña nueva.
 - [ ] Un alumno se registra, se inscribe y presenta el examen **desde un celular con datos móviles**, sin que aparezca el aviso "Se perdió la conexión".
 - [ ] En "En revisión", la IP de un incidente de prueba es la del celular, no `127.0.0.1` ni una `100.x.x.x` de Tailscale. Si sale una de esas, avisar: hay que ajustar cómo se lee la IP.
@@ -187,7 +187,7 @@ Las imágenes: descomprime `imagenes-<fecha>.zip` dentro de `server\uploads`.
 | `/api/salud` dice `"db":false` | PostgreSQL detenido: `Get-Service postgresql*`; **(administrador)** `Start-Service postgresql-x64-18`. |
 | Tras reiniciar Windows no vuelve | Falta **Run unattended** en Tailscale (paso 5) o la tarea `WebFranco` (paso 6): `Get-ScheduledTask WebFranco`. |
 | El alumno ve "Se perdió la conexión" seguido | Internet inestable en la PC servidor o en el celular. Revisa la conexión de la PC; si es Wi-Fi, usa cable. |
-| No llegan los correos | Lee `logs\servidor.log` ("Correo no enviado: …"). Con Gmail, `SMTP_PASS` debe ser una contraseña de aplicación. Revisa spam. Mientras tanto, el panel del administrador muestra la contraseña en pantalla. |
+| No llegan los correos | Lee `logs\servidor.log` ("Correo no enviado: …"). Con Gmail, `SMTP_PASS` debe ser una contraseña de aplicación. Revisa spam. La contraseña temporal siempre se ve en el panel del administrador, que avisa si el correo no salió. |
 | El respaldo no aparece | Ejecuta el comando manual del paso 8 y lee el error; revisa que `DATABASE_URL` en `.env` sea correcto. |
 
 > **Límites de este despliegue:** todo depende de una sola PC y de su internet doméstico. Si se apaga o pierde conexión a mitad de examen, los alumnos quedan como abandonados a los 20 s y el docente puede reabrirles el examen. Tailscale limita el ancho de banda de Funnel sin publicar una cifra; la prueba de carga de 200 alumnos pasó, pero exámenes con muchas imágenes conviene probarlos antes. Como contingencia para la presentación, el sistema corre en local con `npm start`.

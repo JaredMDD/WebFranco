@@ -13,6 +13,7 @@ async function api(metodo, url, datos) {
   }
   const cuerpo = await res.json().catch(() => ({ ok: false, error: 'Respuesta inesperada del servidor.' }));
   if (res.status === 401 && !['/', '/index.html'].includes(location.pathname)) location.href = '/';
+  if (cuerpo.codigo === 'CAMBIO_OBLIGATORIO') location.href = '/cambiar-contrasena.html'; // contraseña temporal sin cambiar
   if (!cuerpo.ok) {
     const err = new Error(cuerpo.error || 'Ocurrió un error. Inténtalo de nuevo.');
     err.detalles = cuerpo.detalles || []; // lista de problemas de validación, cuando el servidor la envía

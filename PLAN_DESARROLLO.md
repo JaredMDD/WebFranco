@@ -82,6 +82,7 @@ WebFranco/
 │   ├── img/  logo.png (original TecNM), emblema.png (encabezado), icono.png (pestaña e inicio en celular)
 │   ├── index.html          ← acceso y registro
 │   ├── recuperar.html      ← olvidé mi contraseña (pedir enlace y elegir una nueva)
+│   ├── cambiar-contrasena.html ← cambio obligatorio de la contraseña temporal
 │   ├── alumno/   panel.html, instrucciones.html, examen.html, bloqueado.html, resultados.html
 │   ├── docente/  panel.html, examen-editar.html, revision.html, calificar.html, reportes.html, cuenta.html
 │   └── admin/    panel.html, cuenta.html
@@ -256,7 +257,7 @@ Pantallas estáticas con datos de ejemplo, que luego se conectan a la API. **Ref
 Requerimientos nuevos que pidió el cliente el 20 nov (amplían RF-03 a RF-05; aún no están numerados en `Req.md`).
 - [x] Docentes y administradores cambian su contraseña en **Mi cuenta** (piden la actual; cierra las sesiones de otros equipos y deja abierta la de este).
 - [x] Docentes y administradores registran o cambian su correo en **Mi cuenta** (pide la contraseña actual, para que una sesión robada no pueda desviar la recuperación).
-- [x] Al crear un docente, el correo es obligatorio y la contraseña inicial **se envía a ese correo** (Nodemailer por SMTP, p. ej. Gmail con contraseña de aplicación). Si no hay SMTP configurado o el envío falla, se muestra una vez en pantalla como respaldo.
+- [x] Al crear un docente, el correo es obligatorio y la contraseña inicial **se envía a ese correo** (Nodemailer por SMTP, p. ej. Gmail con contraseña de aplicación). Si no hay SMTP configurado o el envío falla, se muestra una vez en pantalla como respaldo. (La Fase 12 cambia esto: se muestra siempre.)
 - [x] El administrador crea **otros administradores** (mismo formulario, "Tipo de cuenta") y los activa o desactiva; nadie puede desactivarse a sí mismo, así siempre queda uno. La tabla del panel lista docentes y administradores con su correo, que el administrador puede editar.
 - [x] **"¿Olvidaste tu contraseña?"** en el acceso, para docentes y administradores con correo: enlace de un solo uso, válido 60 min, guardado como hash; respuesta idéntica exista o no la cuenta; límite de 10 solicitudes/15 min por IP; el enlace usa `URL_PUBLICA`, nunca el encabezado `Host`. Al usarlo se cierran todas sus sesiones. Los alumnos siguen pidiendo el restablecimiento al administrador.
 - [x] El restablecimiento que hace el administrador manda la nueva contraseña al correo del docente (al alumno se le sigue mostrando en pantalla).
@@ -264,6 +265,77 @@ Requerimientos nuevos que pidió el cliente el 20 nov (amplían RF-03 a RF-05; a
 - [x] Pruebas: 4 casos nuevos en `test/auth.test.js` (alta con correo, otros administradores, Mi cuenta, recuperación de un solo uso). Los correos se capturan en memoria; no se envía nada real.
 - [ ] Probar el envío real con la cuenta de Gmail de la plataforma en el servidor (`DESPLIEGUE.md` §4 y §9) y registrar el correo del administrador y de los docentes existentes, que hoy no tienen.
 - [ ] Actualizar `Req.md`, `CasosD_Uso.md`, el manual de usuario y la presentación con estas funciones.
+
+### Fase 12 · Cuentas con correo y cambio de contraseña obligatorio — 20–21 nov ✔ (terminada el 21 nov)
+Petición del cliente del 20 nov: correo para docentes y administradores, solo el administrador agrega docentes, más administradores, **cambio obligatorio de la contraseña temporal en el primer ingreso**, la temporal **se muestra en el panel y además se envía al correo**, "¿Olvidaste tu contraseña?", y el administrador sigue restableciendo. La Fase 11 ya cubría casi todo; faltaban el cambio obligatorio y mostrar siempre la temporal.
+
+| Tema | Decisión | Motivo |
+|---|---|---|
+| Bandera | Columna `usuario.debe_cambiar_contrasena boolean NOT NULL DEFAULT false` | Una sola fuente de verdad, en el servidor |
+| Cuándo se activa | Al crear una cuenta de docente o administrador, al restablecerla el administrador y en el administrador inicial de `db:migrar` | Esa contraseña la conocen el administrador y el correo |
+| Alumnos | La bandera queda en `false` | Fuera de la petición; no tienen correo |
+| Cuándo se desactiva | Al cambiar la contraseña (`POST /api/auth/contrasena`) o con el enlace de recuperación | Ya eligió una propia |
+| Dónde se obliga | En el servidor: `requiereRol` responde 403 `CAMBIO_OBLIGATORIO` y `requierePagina` redirige a `/cambiar-contrasena.html` | Escribir la URL del panel no lo salta |
+| Excepciones | `/api/auth/*` y `/cambiar-contrasena.html` | Evitar el bucle de redirección |
+| Contraseña nueva | Reglas del registro y distinta de la actual | La temporal no sigue vigente |
+| Temporal | Se muestra una vez en el modal y se envía al correo; nunca se guarda en claro | RNF-01, RNF-04 |
+
+**12.1 Verificación de lo heredado**
+- [x] (I) La copia de trabajo trae la Fase 11 (commit `3d0750b`).
+- [x] (I) El docente recibe 403 en `/api/admin/cuentas`; el administrador crea otro administrador; "¿Olvidaste tu contraseña?" responde igual exista o no la cuenta (pruebas automáticas).
+
+**12.2 Base de datos**
+- [x] (I) `debe_cambiar_contrasena` en `schema.sql` (idempotente), aplicada con `npm run db:migrar` y documentada en `modelo_de_datos.md`.
+- [x] (M) El administrador inicial de `db:migrar` también queda forzado, y `--nueva-contrasena-admin` lo vuelve a forzar.
+
+**12.3 Servidor: activar y desactivar la bandera**
+- [x] (I) `POST /api/admin/cuentas` crea con la bandera activa.
+- [x] (I) `POST /api/admin/restablecer` activa la bandera para docentes y administradores (no alumnos) y cierra sus sesiones. Ahora también restablece a otros administradores; la cuenta propia se cambia en Mi cuenta (400).
+- [x] (I) `POST /api/auth/contrasena` exige la actual, valida la nueva (reglas del registro y distinta de la actual), quita la bandera, cierra las demás sesiones y devuelve el panel del rol.
+- [x] (I) `POST /api/auth/recuperar` también quita la bandera.
+- [x] (I) `POST /api/auth/entrar` y `GET /api/auth/yo` devuelven `debe_cambiar_contrasena`; `entrar` devuelve como panel la pantalla de cambio cuando hace falta.
+
+**12.4 Servidor: obligar el cambio**
+- [x] (I) `requiereRol(...)`: con la bandera, 403 `{ codigo: "CAMBIO_OBLIGATORIO" }`, salvo en `/api/auth`.
+- [x] (I) `requierePagina(...)` y `/`: con la bandera, redirigen a `/cambiar-contrasena.html` (`no-store`).
+- [x] (I) `/cambiar-contrasena.html` exige sesión y no redirige a sí misma.
+- [x] (M) `api.js`: al recibir `CAMBIO_OBLIGATORIO` va a `/cambiar-contrasena.html`.
+
+**12.5 Servidor: temporal en pantalla y por correo**
+- [x] (I) Crear y restablecer devuelven siempre `contrasena_temporal` e intentan siempre el envío por correo.
+- [x] (I) Devuelven `correo_enviado: true | false`.
+- [x] (M) Si el envío falla, la cuenta queda creada; solo se avisa.
+- [x] (M) El correo dice que es temporal y que se pedirá cambiarla; nunca lleva la contraseña elegida por la persona.
+
+**12.6 Interfaces**
+- [x] (I) `public/cambiar-contrasena.html` + `public/js/cambiar-contrasena.js`: actual (temporal), nueva y confirmar; al terminar va al panel del rol; sin menú, solo "Cerrar sesión".
+- [x] (I) Acceso: el servidor devuelve como panel la pantalla de cambio, así que `acceso.js` no necesita cambios.
+- [x] (I) Modal del administrador: la temporal se muestra siempre, con "También se envió a correo@…" o "No se pudo enviar el correo: entrega esta contraseña por otro medio".
+- [x] (M) Tabla de cuentas: etiqueta "Cambio pendiente", y "Nueva contraseña" también para otros administradores.
+- [x] (M) Accesibilidad: `<label>` en cada campo, estados con texto, botones ≥ 44 px, sin desbordes a 390 y 1280 px. (RNF-15, RNF-16)
+
+**12.7 Pruebas** (`test/auth.test.js`)
+- [x] (I) Una cuenta nueva entra con la temporal y recibe `debe_cambiar_contrasena = true`.
+- [x] (I) Con la bandera, `/api/docente/*` responde 403 `CAMBIO_OBLIGATORIO`, `/docente/panel.html` y `/` redirigen, y la pantalla de cambio abre sin bucle.
+- [x] (I) Cambiar la contraseña quita la bandera y el panel vuelve a abrir.
+- [x] (I) La nueva igual a la temporal se rechaza.
+- [x] (I) El restablecimiento activa la bandera, cierra las sesiones del docente y lo marca en la tabla.
+- [x] (I) Crear administrador: el correo capturado y la respuesta traen la misma temporal.
+- [x] (M) Un alumno no recibe la bandera al restablecer.
+- [x] (M) La recuperación con enlace quita la bandera.
+- [x] (I) `npm test` 51/51.
+
+**12.8 Verificación manual (Chrome, 1280 y 390 px)**
+- [x] (I) Crear docente → temporal en pantalla → entrar → forzado a cambiar → panel del docente.
+- [x] (I) Abrir `/docente/panel.html` escribiendo la URL antes de cambiar: redirige.
+- [~] (I) "¿Olvidaste tu contraseña?" de punta a punta por SMTP: probado contra un servidor SMTP local (alta con la temporal en el correo y enlace de recuperación usado en el navegador); falta con Gmail.
+- [ ] (M) Envío real con la cuenta de Gmail de la plataforma (`SMTP_*` y `URL_PUBLICA`). Sin ellas solo se ve la contraseña en pantalla.
+
+**12.9 Documentación**
+- [x] (M) `Req.md` (RF-04, RF-05 y los nuevos RF-46 a RF-48), `CasosD_Uso.md` (CU-02, CU-04, CU-31 y CU-32), `modelo_de_datos.md` y `DESPLIEGUE.md`.
+- [x] (M) Manual de usuario (v1.1) y presentación (17 diapositivas). Falta volver a descargar el `.pptx` desde el deck.
+
+**Listo cuando:** una cuenta nueva de docente o administrador solo llega a su panel tras elegir una contraseña propia; el administrador ve la temporal y esta va al correo; "¿Olvidaste tu contraseña?" y el restablecimiento siguen funcionando; `npm test` pasa. ✔ (falta solo la prueba con SMTP real)
 
 ### Fase 10 · Documentación y entrega — 26–27 nov
 - Manual de usuario, resultados de pruebas, `README.md`, presentación y reporte de desarrollo: se siguen en [`PLAN_COMPLEMENTARIO.md`](PLAN_COMPLEMENTARIO.md) §3.
@@ -290,6 +362,9 @@ Requerimientos nuevos que pidió el cliente el 20 nov (amplían RF-03 a RF-05; a
 | Falsos positivos en celular (llamadas, notificaciones) | Advertencia explícita en instrucciones; el docente revisa y puede reabrir. |
 | Pérdida de respuestas con carga alta | Autoguardado por *upsert* inmediato; prueba de carga antes de uso real. |
 | IP compartida o cambiante | Se guarda solo como evidencia, nunca como prueba automática. |
+| El correo no llega (SMTP mal configurado, spam) | La temporal siempre se muestra en el panel, que indica si el envío falló. |
+| Todos los administradores quedan bloqueados | Nadie se desactiva a sí mismo; `npm run db:migrar -- --nueva-contrasena-admin` regenera el acceso. |
+| Copia de trabajo y versión publicada comparten base de datos | Usar otra BD (p. ej. `webfranco_test`) y otro `PORT` en el `.env` de la copia de pruebas. |
 
 ## 6.1 Hallazgos abiertos
 - [x] **Calculadora integrada (RF-18, prioridad D):** la opción existía pero la pantalla del examen no tenía calculadora. Corregido el 20 nov: calculadora en la misma página (+ − × ÷, paréntesis, decimales), solo cuando el docente la permite.
@@ -316,12 +391,17 @@ Requerimientos nuevos que pidió el cliente el 20 nov (amplían RF-03 a RF-05; a
 | 8 | RNF-03, 14, 17 | — |
 | 9 | RNF-05, 06, 10, 12, 13 | todos |
 | 11 | RF-03–05 ampliados (cambios del cliente del 20 nov), RNF-04, 06, 08, 21 | CU-01–04 |
+| 12 | RF-04, RF-05, RF-46–48, RNF-01, 04, 08, 16, 21 | CU-01–04, 31, 32 |
 
 ---
 
 ## 9. Changelog
 
 Formato: `AAAA-MM-DD · Fase · descripción · (RF/CU) · archivos`. Lo más reciente arriba.
+
+- **2026-11-21** · Fase 12 · Manual de usuario v1.1 (26 páginas, 21 figuras): todas las capturas se retoman con el logotipo oficial; secciones nuevas de primer ingreso con contraseña temporal, recuperación por correo y Mi cuenta; el administrador crea docentes y administradores con correo, ve la temporal, restablece cualquier otra cuenta y edita correos; tres problemas frecuentes nuevos; logotipo del TecNM en la portada. Presentación: diapositiva nueva «Cada docente elige su propia contraseña», logotipo en la portada, capturas nuevas, Nodemailer en la arquitectura, 51 pruebas y 32 casos de uso, y los cambios del cliente en la tabla de metodología. Las capturas se tomaron con un servidor SMTP local: la app entregó por SMTP el correo de alta (con la misma temporal del panel) y el enlace de recuperación, que se usó en el navegador. · `docs/Manual_de_Usuario.docx`, presentación en claude.ai, `PLAN_COMPLEMENTARIO.md`
+
+- **2026-11-21** · Fase 12 · Cambio de contraseña obligatorio en el primer ingreso de docentes y administradores (y tras un restablecimiento). Columna `usuario.debe_cambiar_contrasena`; `requiereRol` responde 403 `CAMBIO_OBLIGATORIO` y `requierePagina` redirige hasta cambiarla (quedan libres `/api/auth` y la pantalla de cambio); nueva pantalla `cambiar-contrasena.html`. La contraseña temporal se muestra siempre en el panel del administrador y se envía siempre al correo (`contrasena_temporal` y `correo_enviado` en la respuesta); el panel marca "Cambio pendiente". El administrador ahora también restablece a otros administradores. El administrador inicial de `db:migrar` queda forzado. El plan de la Fase 12 llegó como reemplazo de todo este archivo; se reinsertó aquí después de la Fase 11, como indicaba su propio texto. Verificado: `npm test` 51/51 (1 nueva y 3 ampliadas); recorrido en Chrome a 1280 y 390 px (alta con temporal visible, etiqueta pendiente, entrada forzada, panel por URL redirige, nueva igual a la temporal rechazada, cambio y llegada al panel) sin errores de consola ni desbordes. Sin probar: envío real por SMTP. (RF-04, 05, 46 a 48 · RNF-01, 04, 08, 16, 21 · CU-01 a 04, 31, 32) · `server/db/schema.sql`, `server/db/migrar.js`, `server/middleware/auth.js`, `server/app.js`, `server/routes/auth.js`, `server/routes/admin.js`, `server/services/correo.js`, `public/cambiar-contrasena.html`, `public/js/cambiar-contrasena.js`, `public/js/api.js`, `public/js/admin.js`, `public/admin/panel.html`, `test/auth.test.js`, `Req.md`, `CasosD_Uso.md`, `modelo_de_datos.md`, `DESPLIEGUE.md`, `PLAN_DESARROLLO.md`
 
 - **2026-11-20** · Fase 11 · Cambios del cliente. Mi cuenta para docentes y administradores (cambiar contraseña y correo, ambos con la contraseña actual). Alta de cuentas con correo obligatorio y tipo Docente/Administrador; la contraseña inicial y la restablecida se envían por correo con Nodemailer, con respaldo en pantalla si no hay SMTP. "¿Olvidaste tu contraseña?" con enlace de un solo uso de 60 min. API: `POST /api/auth/contrasena`, `/correo`, `/olvide`, `/recuperar`; `/api/admin/docentes` pasa a `/api/admin/cuentas` (GET, POST, PATCH con `activo` o `correo`). Cambio al modelo: `usuario.correo` (único), `recuperacion_hash`, `recuperacion_expira`; se aplican con `npm run db:migrar`. Nuevas variables `URL_PUBLICA` y `SMTP_*` en `.env`. Logotipo oficial en `public/img/` con emblema del encabezado e icono de pestaña generados a partir de él. El panel del administrador pone la tabla de cuentas a todo el ancho. Verificado: `npm test` 50/50 (4 nuevas; la de caída del servidor falló una vez y pasó en tres corridas más); recorrido en Chrome a 1280 y 390 px (acceso con enlace, recuperar con mensaje genérico y con enlace inválido, alta de docente sin SMTP con respaldo en pantalla, tabla de cuentas, Mi cuenta con contraseña errónea y correo guardado) sin errores de consola ni desbordes. Sin probar: envío real por SMTP. (RF-03 a 05 · RNF-04, 06, 08, 21 · CU-01 a 04) · `server/db/schema.sql`, `server/services/correo.js`, `server/routes/auth.js`, `server/routes/admin.js`, `public/index.html`, `public/recuperar.html`, `public/admin/panel.html`, `public/admin/cuenta.html`, `public/docente/cuenta.html`, `public/js/admin.js`, `public/js/cuenta.js`, `public/js/recuperar.js`, `public/js/acceso.js`, `public/js/layout.js`, `public/css/app.css`, `public/img/*`, todas las páginas (icono), `test/auth.test.js`, `.env.example`, `DESPLIEGUE.md`, `modelo_de_datos.md`, `package.json`
 

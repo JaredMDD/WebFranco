@@ -94,6 +94,8 @@ Se usó un modelo **iterativo e incremental**: el sistema se dividió en fases (
 | CU-03 | Desactivar cuenta de docente |
 | CU-04 | Restablecer contraseña |
 | CU-05 | Consultar estado general del sistema e incidentes |
+| CU-31 | Cambiar contraseña (obligatorio con contraseña temporal, o en "Mi cuenta") — también docente |
+| CU-32 | Recuperar contraseña por correo — también docente |
 
 ### Docente
 | ID | Caso de uso |
@@ -212,8 +214,25 @@ Se usó un modelo **iterativo e incremental**: el sistema se dividió en fases (
 
 ### CU-02 · Crear cuenta de docente
 - **Actor:** administrador.
-- **Flujo principal:** el administrador captura los datos del docente; el sistema crea la cuenta con rol de docente y una contraseña inicial.
-- **Regla:** los docentes no pueden crear cuentas de otros docentes.
+- **Flujo principal:** el administrador captura usuario, correo y tipo de cuenta (docente o administrador); el sistema crea la cuenta con una contraseña temporal, la muestra una vez en el panel y la envía al correo.
+- **Flujo alterno:** si el correo no sale, el panel lo indica y el administrador entrega la contraseña por otro medio.
+- **Regla:** los docentes no pueden crear cuentas; la cuenta nueva debe cambiar su contraseña al entrar (CU-31).
+
+### CU-04 · Restablecer contraseña
+- **Actor:** administrador.
+- **Flujo principal:** el administrador indica el usuario; el sistema genera una contraseña temporal, la muestra una vez, la envía al correo si la cuenta lo tiene y cierra las sesiones de esa cuenta.
+- **Regla:** docentes y administradores deben cambiarla al entrar (CU-31); la contraseña propia del administrador se cambia en "Mi cuenta".
+
+### CU-31 · Cambiar contraseña
+- **Actores:** docente, administrador.
+- **Flujo principal:** quien entra con una contraseña temporal es llevado a "Elige tu contraseña"; escribe la actual, la nueva y la confirmación; el sistema la guarda, cierra sus otras sesiones y lo lleva a su panel. Fuera de ese caso, el mismo cambio está en "Mi cuenta".
+- **Flujos alternos:** contraseña actual incorrecta, nueva débil, igual a la actual o sin coincidir (se rechaza con el motivo).
+- **Regla:** mientras no la cambie, el servidor bloquea su panel y su API aunque escriba la dirección.
+
+### CU-32 · Recuperar contraseña por correo
+- **Actores:** docente, administrador.
+- **Flujo principal:** en el acceso elige "¿Olvidaste tu contraseña?" y escribe su usuario o correo; recibe un enlace de un solo uso válido 60 minutos; elige una contraseña nueva y vuelve al acceso.
+- **Regla:** la respuesta es la misma exista o no la cuenta; los alumnos piden el restablecimiento al administrador (CU-04).
 
 ---
 
@@ -222,6 +241,7 @@ Se usó un modelo **iterativo e incremental**: el sistema se dividió en fases (
 | Caso de uso | Requerimientos relacionados |
 |---|---|
 | CU-02 a CU-05 | RF-03, RF-04, RF-05, RF-06 |
+| CU-31, CU-32 | RF-46, RF-47, RF-48 |
 | CU-07, CU-10, CU-20 | RF-07, RF-08, RF-09, RF-10 |
 | CU-08, CU-09, CU-11 | RF-11 a RF-19 |
 | CU-18, CU-19 | RF-01, RF-02, RNF-04 |
